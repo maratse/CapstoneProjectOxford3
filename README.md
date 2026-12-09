@@ -2,7 +2,7 @@
 
 This repository contains a FastAPI-based backend simulation for reporting and managing bee swarms.
 
-## Features
+## Key Features
 - **Report Swarms:** Web endpoints to receive swarm location data.
 - **Weather Verification:** Validates swarming behavior by checking if temperatures are suitable (simulated).
 - **Dispatcher:** Automatically finds and assigns nearby catchers to the swarm using the Haversine distance formula.
