@@ -39,7 +39,7 @@ html_content = """
 
 <div class="container">
     <h2>🐝 Report a Bee Swarm</h2>
-    <div class="version-field">Bee Swarm Manager API v. 0.3 Branch agent-1</div>
+    <div class="version-field">Bee Swarm Manager API v. 0.4 Branch agent-1</div>
     <div class="form-group">
         <label for="lat">Latitude:</label>
         <input type="number" id="lat" step="0.0001" placeholder="e.g., 40.75" value="40.75">
