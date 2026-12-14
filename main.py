@@ -24,10 +24,11 @@ html_content = """
     <style>
         body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f4f9; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
         .container { background-color: #fff; padding: 30px; border-radius: 10px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); width: 350px; text-align: center; }
-        h2 { color: #d35400; margin-bottom: 20px; }
+        h2 { color: #d35400; margin-bottom: 5px; }
         .form-group { margin-bottom: 15px; text-align: left; }
         label { display: block; margin-bottom: 5px; font-weight: bold; color: #333; }
         input[type="number"] { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; }
+        .version-field { width: 100%; text-align: center; border: none; background: transparent; color: #95a5a6; font-size: 14px; margin-bottom: 20px; outline: none; }
         button { background-color: #e67e22; color: white; padding: 12px 20px; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; width: 100%; transition: background-color 0.3s; }
         button:hover { background-color: #d35400; }
         #result { margin-top: 20px; font-weight: bold; color: #27ae60; }
@@ -38,6 +39,7 @@ html_content = """
 
 <div class="container">
     <h2>🐝 Report a Bee Swarm</h2>
+    <input type="text" class="version-field" value="Version 0.1" readonly disabled>
     <div class="form-group">
         <label for="lat">Latitude:</label>
         <input type="number" id="lat" step="0.0001" placeholder="e.g., 40.75" value="40.75">
