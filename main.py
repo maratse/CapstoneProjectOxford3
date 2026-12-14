@@ -4,7 +4,7 @@ from pydantic import BaseModel
 import uuid
 
 # 1. Initialize the FastAPI app
-app = FastAPI(title="Bee Swarm Manager API v. 0.1")
+app = FastAPI(title="Bee Swarm Manager API v. 0.1 Branch agent-1")
 
 class SwarmReportRequest(BaseModel):
     lat: float
