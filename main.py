@@ -10,8 +10,7 @@ from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 # Initialize the FastAPI app
 app = FastAPI(title="Bee Swarm Manager API v.0.8")
 
-# Configure Database - Hardcoded secret has been removed to satisfy GitHub Push Protection.
-# Database credentials should be provided entirely through the DATABASE_URL environment variable.
+# Configure Database
 DB_URL = os.getenv(
     "DATABASE_URL",
     "mysql+pymysql://doadmin:placeholder_password@localhost:3306/beeswarmDB"
@@ -20,9 +19,9 @@ engine = create_engine(DB_URL)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
-# Updated database model pointing to catcher_status
+# Updated database model pointing to swarm_status
 class DBStatus(Base):
-    __tablename__ = "catcher_status"
+    __tablename__ = "swarm_status"
 
     id = Column(Integer, primary_key=True, index=True)
     status = Column(Integer)
@@ -36,7 +35,7 @@ class DBCatcher(Base):
     email = Column(String(255), unique=True, index=True)
     lat = Column(Float)
     lon = Column(Float)
-    status = Column(Integer, ForeignKey("catcher_status.id"), default=1)
+    status = Column(Integer, ForeignKey("swarm_status.id"), default=1)
 
     status_details = relationship("DBStatus")
 
@@ -91,7 +90,7 @@ html_content = """
 <body>
     <div style="text-align: center; margin-top: 50px;">
         <h2>Report a Bee Swarm</h2>
-        <p>App Version 0.8 (catcher_status Configured)</p>
+        <p>App Version 0.8 (swarm_status Configured)</p>
     </div>
 </body>
 </html>
