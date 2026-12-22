@@ -2,11 +2,10 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 import uuid
-import requests
 import os
 
 # Initialize the FastAPI app
-app = FastAPI(title="Bee Swarm Manager API v.0.6")
+app = FastAPI(title="Bee Swarm Manager API v.0.7")
 
 class SwarmReportRequest(BaseModel):
     lat: float
@@ -17,27 +16,9 @@ class SwarmReportResponse(BaseModel):
     message: str
 
 def get_serpapi_weather(lat: float, lon: float) -> float:
-    """Fetch real weather using SerpApi. Falls back to simulated data if no API key."""
-    api_key = os.getenv("SERPAPI_API_KEY")
-    if not api_key:
-        # Fallback simulated logic
-        return 5.0 if lat > 50.0 else 20.0
-
-    try:
-        params = {
-            "engine": "google",
-            "q": f"weather {lat},{lon} in celsius",
-            "api_key": api_key
-        }
-        response = requests.get("https://serpapi.com/search", params=params)
-        data = response.json()
-        temp = data.get("answer_box", {}).get("temperature")
-        if temp is not None:
-            return float(temp)
-        return 20.0
-    except Exception as e:
-        print(f"SerpApi Error: {e}")
-        return 20.0
+    """Simulated weather logic (SerpApi disabled as requested)."""
+    # Simulated logic: colder in high latitudes, comfortable temperature elsewhere
+    return 5.0 if lat > 50.0 else 20.0
 
 # HTML frontend content
 html_content = """
@@ -51,7 +32,7 @@ html_content = """
 <body>
     <div style="text-align: center; margin-top: 50px;">
         <h2>Report a Bee Swarm</h2>
-        <p>App Version 0.6</p>
+        <p>App Version 0.7 (Simulated Weather)</p>
     </div>
 </body>
 </html>
