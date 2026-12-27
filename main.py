@@ -6,6 +6,7 @@ import requests
 import os
 from sqlalchemy import create_engine, Column, Integer, String, Float, text, ForeignKey, Text
 from sqlalchemy.orm import declarative_base, sessionmaker, relationship
+from sqlalchemy.exc import OperationalError
 
 # Initialize the FastAPI app
 app = FastAPI(title="Bee Swarm Manager API v.1.0")
@@ -15,8 +16,13 @@ DB_URL = os.getenv(
     "DATABASE_URL",
     "mysql+pymysql://doadmin:ENV_VAR_PLACEHOLDER@localhost:3306/beeswarmDB"
 )
-engine = create_engine(DB_URL)
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+try:
+    engine = create_engine(DB_URL, connect_args={"connect_timeout": 5})
+    SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+except Exception as e:
+    print(f"Database connection error at initialization: {e}")
+    SessionLocal = None
+
 Base = declarative_base()
 
 # Updated database model pointing to catcher_status where 'status' is the primary key
@@ -62,7 +68,7 @@ class StatusResponse(BaseModel):
     class Config:
         from_attributes = True
 
-def get_serpapi_weather(lat: float, lon: float) -> float: 
+def get_serpapi_weather(lat: float, lon: float) -> float:
     """Fetch real weather using SerpApi. Falls back to simulated data if no API key."""
     api_key = os.getenv("SERPAPI_API_KEY")
     if not api_key:
@@ -97,7 +103,7 @@ html_content = """
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
             background-color: #f4f4f9;
             display: flex;
-            justify-content: center;
+            justify-content: center; 
             align-items: center;
             height: 100vh;
             margin: 0;
@@ -164,7 +170,7 @@ html_content = """
         }
         .error {
             color: #c0392b !important;
-        } 
+        }
     </style>
 </head>
 <body>
@@ -232,7 +238,9 @@ async def report_swarm_endpoint(report: SwarmReportRequest):
     
     swarm_id = f"SWARM-{str(uuid.uuid4())[:8]}"
     
-    # Insert the swarm into the database
+    if not SessionLocal:
+        raise HTTPException(status_code=500, detail="Database connection unavailable.")
+
     db = SessionLocal()
     try:
         new_swarm = DBSwarm(
@@ -257,10 +265,12 @@ async def report_swarm_endpoint(report: SwarmReportRequest):
 
 @app.get("/api/statuses", response_model=list[StatusResponse])
 async def get_catcher_statuses():
+    if not SessionLocal:
+        raise HTTPException(status_code=500, detail="Database connection unavailable.")
     db = SessionLocal()
     try:
         return db.query(DBStatus).all()
-    except Exception as e:
+    except Exception as e: 
         raise HTTPException(status_code=500, detail=str(e))
     finally:
         db.close()
