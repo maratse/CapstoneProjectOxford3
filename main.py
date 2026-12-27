@@ -8,23 +8,22 @@ from sqlalchemy import create_engine, Column, Integer, String, Float, text, Fore
 from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 
 # Initialize the FastAPI app
-app = FastAPI(title="Bee Swarm Manager API v.0.8")
+app = FastAPI(title="Bee Swarm Manager API v.1.0")
 
-# Configure Database
+# Configure Database - Secrets are loaded from environment variables safely!
 DB_URL = os.getenv(
     "DATABASE_URL",
-    "mysql+pymysql://doadmin:placeholder_password@localhost:3306/beeswarmDB"
+    "mysql+pymysql://doadmin:ENV_VAR_PLACEHOLDER@localhost:3306/beeswarmDB"
 )
 engine = create_engine(DB_URL)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
-# Updated database model pointing to swarm_status
+# Updated database model pointing to catcher_status where 'status' is the primary key
 class DBStatus(Base):
-    __tablename__ = "swarm_status"
+    __tablename__ = "catcher_status"
 
-    id = Column(Integer, primary_key=True, index=True)
-    status = Column(Integer)
+    status = Column(Integer, primary_key=True)
     description = Column(Text)
 
 class DBCatcher(Base):
@@ -35,7 +34,7 @@ class DBCatcher(Base):
     email = Column(String(255), unique=True, index=True)
     lat = Column(Float)
     lon = Column(Float)
-    status = Column(Integer, ForeignKey("swarm_status.id"), default=1)
+    status = Column(Integer, ForeignKey("catcher_status.status"), default=1)
 
     status_details = relationship("DBStatus")
 
@@ -55,6 +54,13 @@ class SwarmReportRequest(BaseModel):
 class SwarmReportResponse(BaseModel):
     swarm_id: str
     message: str
+
+class StatusResponse(BaseModel):
+    status: int
+    description: str
+
+    class Config:
+        from_attributes = True
 
 def get_serpapi_weather(lat: float, lon: float) -> float:
     """Fetch real weather using SerpApi. Falls back to simulated data if no API key."""
@@ -86,12 +92,130 @@ html_content = """
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Bee Swarm Reporter</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f4f9;
+            display: flex;
+            justify-content: center; 
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+        }
+        .container {
+            background-color: #fff;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            width: 350px;
+            text-align: center;
+        }
+        h2 {
+            color: #d35400;
+            margin-bottom: 5px;
+        }
+        p.subtitle {
+            color: #7f8c8d;
+            font-size: 14px;
+            margin-bottom: 20px;
+        }
+        .bee-icon {
+            font-size: 48px;
+            margin-bottom: 10px;
+            display: inline-block;
+        }
+        .form-group {
+            margin-bottom: 15px;
+            text-align: left;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #333;
+        }
+        input[type="number"] {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            box-sizing: border-box;
+        }
+        button {
+            background-color: #e67e22;
+            color: white;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            width: 100%;
+            transition: background-color 0.3s;
+            margin-top: 10px;
+        }
+        button:hover {
+            background-color: #d35400;
+        }
+        #result {
+            margin-top: 20px;
+            font-weight: bold;
+            color: #27ae60;
+            word-wrap: break-word;
+        }
+        .error {
+            color: #c0392b !important;
+        }
+    </style>
 </head>
 <body>
-    <div style="text-align: center; margin-top: 50px;">
-        <h2>Report a Bee Swarm</h2>
-        <p>App Version 0.8 (swarm_status Configured)</p>
+
+<div class="container">
+    <div class="bee-icon">🐝</div>
+    <h2>Report a Bee Swarm</h2>
+    <p class="subtitle">App Version 1.0 (Production)</p>
+    <div class="form-group">
+        <label for="lat">Latitude:</label>
+        <input type="number" id="lat" step="0.0001" value="40.75">
     </div>
+    <div class="form-group">
+        <label for="lon">Longitude:</label>
+        <input type="number" id="lon" step="0.0001" value="-73.98">
+    </div>
+    <button onclick="submitReport()">Submit Report</button>
+    <div id="result"></div>
+</div>
+
+<script>
+    async function submitReport() {
+        const lat = document.getElementById('lat').value;
+        const lon = document.getElementById('lon').value;
+        const resultDiv = document.getElementById('result');
+        if(!lat || !lon) {
+             resultDiv.innerHTML = 'Please enter coordinates.';
+             resultDiv.className = 'error';
+             return;
+        }
+        resultDiv.innerHTML = 'Submitting...';
+        try {
+            const r = await fetch('/api/swarms/report', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({lat: parseFloat(lat), lon: parseFloat(lon)})
+            });
+            const data = await r.json();
+            if(r.ok) {
+                resultDiv.innerHTML = '✅ ' + data.message;
+                resultDiv.className = '';
+            } else {
+                resultDiv.innerHTML = '❌ ' + (data.detail || 'Error');
+                resultDiv.className = 'error';
+            }
+        } catch(e) {
+            resultDiv.innerHTML = '❌ Network Error';
+            resultDiv.className = 'error';
+        }
+    }
+</script>
 </body>
 </html>
 """
@@ -104,13 +228,15 @@ async def serve_web_form():
 async def report_swarm_endpoint(report: SwarmReportRequest):
     temp = get_serpapi_weather(report.lat, report.lon)
     if temp <= 10.0:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Report rejected. Weather conditions unsuitable ({temp}C is <= 10C)."
-        )
+        raise HTTPException(status_code=400, detail=f"Report rejected. Too cold ({temp}C).")
+    return SwarmReportResponse(swarm_id=f"SWARM-{str(uuid.uuid4())[:8]}", message=f"Swarm reported! Local weather {temp}C.")
 
-    swarm_id = f"SWARM-{str(uuid.uuid4())[:8]}"
-    return SwarmReportResponse(
-        swarm_id=swarm_id,
-        message=f"Swarm successfully reported! Local weather is suitable ({temp}C)."
-    )
+@app.get("/api/statuses", response_model=list[StatusResponse])
+async def get_catcher_statuses():
+    db = SessionLocal()
+    try:
+        return db.query(DBStatus).all()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        db.close()
