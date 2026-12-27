@@ -14,7 +14,7 @@ app = FastAPI(title="Bee Swarm Manager API v.1.0")
 # Configure Database - Secrets are loaded from environment variables safely!
 DB_URL = os.getenv(
     "DATABASE_URL",
-    "mysql+pymysql://doadmin:ENV_VAR_PLACEHOLDER@localhost:3306/beeswarmDB"
+    "mysql+pymysql://doadmin:PLACEHOLDER_PASS@localhost:3306/beeswarmDB"
 )
 try:
     engine = create_engine(DB_URL, connect_args={"connect_timeout": 5})
@@ -235,9 +235,9 @@ async def report_swarm_endpoint(report: SwarmReportRequest):
     temp = get_serpapi_weather(report.lat, report.lon)
     if temp <= 10.0:
         raise HTTPException(status_code=400, detail=f"Report rejected. Too cold ({temp}C).")
-    
+
     swarm_id = f"SWARM-{str(uuid.uuid4())[:8]}"
-    
+
     if not SessionLocal:
         raise HTTPException(status_code=500, detail="Database connection unavailable.")
 
@@ -257,7 +257,7 @@ async def report_swarm_endpoint(report: SwarmReportRequest):
         raise HTTPException(status_code=500, detail=f"Database Error: {str(e)}")
     finally:
         db.close()
-        
+
     return SwarmReportResponse(
         swarm_id=swarm_id,
         message=f"Swarm reported and saved to DB! Local weather {temp}C."
@@ -270,7 +270,7 @@ async def get_catcher_statuses():
     db = SessionLocal()
     try:
         return db.query(DBStatus).all()
-    except Exception as e: 
+    except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
     finally:
         db.close()
