@@ -62,7 +62,7 @@ class StatusResponse(BaseModel):
     class Config:
         from_attributes = True
 
-def get_serpapi_weather(lat: float, lon: float) -> float:
+def get_serpapi_weather(lat: float, lon: float) -> float: 
     """Fetch real weather using SerpApi. Falls back to simulated data if no API key."""
     api_key = os.getenv("SERPAPI_API_KEY")
     if not api_key:
@@ -97,7 +97,7 @@ html_content = """
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
             background-color: #f4f4f9;
             display: flex;
-            justify-content: center; 
+            justify-content: center;
             align-items: center;
             height: 100vh;
             margin: 0;
@@ -164,7 +164,7 @@ html_content = """
         }
         .error {
             color: #c0392b !important;
-        }
+        } 
     </style>
 </head>
 <body>
@@ -172,7 +172,7 @@ html_content = """
 <div class="container">
     <div class="bee-icon">🐝</div>
     <h2>Report a Bee Swarm</h2>
-    <p class="subtitle">App Version 1.0 (Production)</p>
+    <p class="subtitle">App Version 0.8 (New DB structure)</p>
     <div class="form-group">
         <label for="lat">Latitude:</label>
         <input type="number" id="lat" step="0.0001" value="40.75">
@@ -204,7 +204,7 @@ html_content = """
             });
             const data = await r.json();
             if(r.ok) {
-                resultDiv.innerHTML = '✅ ' + data.message;
+                resultDiv.innerHTML = '✅ ' + data.message + '<br><small>ID: ' + data.swarm_id + '</small>';
                 resultDiv.className = '';
             } else {
                 resultDiv.innerHTML = '❌ ' + (data.detail || 'Error');
@@ -229,7 +229,31 @@ async def report_swarm_endpoint(report: SwarmReportRequest):
     temp = get_serpapi_weather(report.lat, report.lon)
     if temp <= 10.0:
         raise HTTPException(status_code=400, detail=f"Report rejected. Too cold ({temp}C).")
-    return SwarmReportResponse(swarm_id=f"SWARM-{str(uuid.uuid4())[:8]}", message=f"Swarm reported! Local weather {temp}C.")
+    
+    swarm_id = f"SWARM-{str(uuid.uuid4())[:8]}"
+    
+    # Insert the swarm into the database
+    db = SessionLocal()
+    try:
+        new_swarm = DBSwarm(
+            swarm_id=swarm_id,
+            lat=report.lat,
+            lon=report.lon,
+            status="active",
+            assigned_catcher_id=0
+        )
+        db.add(new_swarm)
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Database Error: {str(e)}")
+    finally:
+        db.close()
+        
+    return SwarmReportResponse(
+        swarm_id=swarm_id,
+        message=f"Swarm reported and saved to DB! Local weather {temp}C."
+    )
 
 @app.get("/api/statuses", response_model=list[StatusResponse])
 async def get_catcher_statuses():
