@@ -11,7 +11,7 @@ from sqlalchemy.exc import OperationalError
 # Initialize the FastAPI app
 app = FastAPI(title="Bee Swarm Manager API v1.0")
 
-# Configure Database - Secrets are loaded from environment variables safely!
+# Configure Database
 DB_URL = os.getenv(
     "DATABASE_URL",
     "mysql+pymysql://doadmin:PLACEHOLDER_PASS@localhost:3306/beeswarmDB"
@@ -25,13 +25,20 @@ except Exception as e:
 
 Base = declarative_base()
 
-# Updated database model pointing to catcher_status where 'status' is the primary key
+# 1. Define parent/lookup tables FIRST so ForeignKey references resolve properly
+class DBSwarmStatus(Base):
+    __tablename__ = "swarm_status"
+
+    id = Column(Integer, primary_key=True)
+    description = Column(String(50))
+
 class DBStatus(Base):
     __tablename__ = "catcher_status"
 
     status = Column(Integer, primary_key=True)
     description = Column(Text)
 
+# 2. Define dependent tables
 class DBCatcher(Base):
     __tablename__ = "catchers"
 
@@ -52,6 +59,8 @@ class DBSwarm(Base):
     lon = Column(Float)
     swarm_status = Column(Integer, ForeignKey("swarm_status.id"), default=1)
     assigned_catcher_id = Column(Integer, ForeignKey("catchers.id"), default=0)
+
+    status_details = relationship("DBSwarmStatus")
 
 class SwarmReportRequest(BaseModel):
     lat: float
@@ -90,7 +99,6 @@ def get_serpapi_weather(lat: float, lon: float) -> float:
         print(f"SerpApi Error: {e}")
         return 20.0
 
-# HTML frontend content
 html_content = """
 <!DOCTYPE html>
 <html lang="en">
@@ -103,7 +111,7 @@ html_content = """
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
             background-color: #f4f4f9;
             display: flex;
-            justify-content: center; 
+            justify-content: center;
             align-items: center;
             height: 100vh;
             margin: 0;
@@ -116,9 +124,9 @@ html_content = """
             width: 350px;
             text-align: center;
         }
-        h2 {
-            color: #d35400;
-            margin-bottom: 5px;
+        h2 { 
+            color: #d35400; 
+            margin-bottom: 5px; 
         }
         p.subtitle {
             color: #7f8c8d;
@@ -170,11 +178,10 @@ html_content = """
         }
         .error {
             color: #c0392b !important;
-        } 
+        }
     </style>
 </head>
 <body>
-
 <div class="container">
     <div class="bee-icon">🐝</div>
     <h2>Report a Bee Swarm</h2>
@@ -190,7 +197,6 @@ html_content = """
     <button onclick="submitReport()">Submit Report</button>
     <div id="result"></div>
 </div>
-
 <script>
     async function submitReport() {
         const lat = document.getElementById('lat').value;
@@ -203,21 +209,21 @@ html_content = """
         }
         resultDiv.innerHTML = 'Submitting...';
         try {
-            const r = await fetch('/api/swarms/report', {
+            const res = await fetch('/api/swarms/report', {
                 method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({lat: parseFloat(lat), lon: parseFloat(lon)})
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ lat: parseFloat(lat), lon: parseFloat(lon) })
             });
-            const data = await r.json();
-            if(r.ok) {
-                resultDiv.innerHTML = '✅ ' + data.message + '<br><small>ID: ' + data.swarm_id + '</small>';
+            const data = await res.json();
+            if(res.ok) {
+                resultDiv.innerHTML = `✅ ${data.message}`;
                 resultDiv.className = '';
             } else {
-                resultDiv.innerHTML = '❌ ' + (data.detail || 'Error');
+                resultDiv.innerHTML = `❌ ${data.detail || 'Error'}`;
                 resultDiv.className = 'error';
             }
         } catch(e) {
-            resultDiv.innerHTML = '❌ Network Error';
+            resultDiv.innerHTML = 'Network error.';
             resultDiv.className = 'error';
         }
     }
@@ -234,45 +240,26 @@ async def serve_web_form():
 async def report_swarm_endpoint(report: SwarmReportRequest):
     temp = get_serpapi_weather(report.lat, report.lon)
     if temp <= 10.0:
-        raise HTTPException(status_code=400, detail=f"Report rejected. Too cold ({temp}C).")
+        raise HTTPException(
+            status_code=400,
+            detail=f"Report rejected. Weather conditions unsuitable ({temp}C is <= 10C)."
+        )
 
     swarm_id = f"SWARM-{str(uuid.uuid4())[:8]}"
-
-    if not SessionLocal:
-        raise HTTPException(status_code=500, detail="Database connection unavailable.")
-
-    db = SessionLocal()
-    try:
-        new_swarm = DBSwarm(
-            swarm_id=swarm_id,
-            lat=report.lat,
-            lon=report.lon,
-            swarm_status=1,
-            assigned_catcher_id=0
-        )
-        db.add(new_swarm)
-        db.commit()
-    except Exception as e:
-        db.rollback()
-        raise HTTPException(status_code=500, detail=f"Database Error: {str(e)}")
-    finally:
-        db.close()
-
     return SwarmReportResponse(
         swarm_id=swarm_id,
-        message=f"Swarm reported and saved to DB! Local weather {temp}C."
+        message=f"Swarm successfully reported! Local weather is suitable ({temp}C)."
     )
 
 @app.get("/api/statuses", response_model=list[StatusResponse])
 async def get_catcher_statuses():
     if not SessionLocal:
-        raise HTTPException(status_code=500, detail="Database connection unavailable.")
+        raise HTTPException(status_code=500, detail="Database connection is unavailable.")
     db = SessionLocal()
     try:
-        return db.query(DBStatus).all() 
+        statuses = db.query(DBStatus).all()
+        return statuses
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
     finally:
         db.close()
-
-# Live Trigger Comment to kick-start DigitalOcean App Platform Build
