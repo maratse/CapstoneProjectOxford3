@@ -9,7 +9,7 @@ from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 from sqlalchemy.exc import OperationalError
 
 # Initialize the FastAPI app
-app = FastAPI(title="Bee Swarm Manager API v.1.0")
+app = FastAPI(title="Bee Swarm Manager API v1.0")
 
 # Configure Database - Secrets are loaded from environment variables safely!
 DB_URL = os.getenv(
@@ -50,7 +50,7 @@ class DBSwarm(Base):
     swarm_id = Column(String(50), primary_key=True, index=True)
     lat = Column(Float)
     lon = Column(Float)
-    status = Column(String(50), default="active")
+    swarm_status = Column(Integer, ForeignKey("swarm_status.id"), default=1)
     assigned_catcher_id = Column(Integer, ForeignKey("catchers.id"), default=0)
 
 class SwarmReportRequest(BaseModel):
@@ -170,7 +170,7 @@ html_content = """
         }
         .error {
             color: #c0392b !important;
-        }
+        } 
     </style>
 </head>
 <body>
@@ -178,7 +178,7 @@ html_content = """
 <div class="container">
     <div class="bee-icon">🐝</div>
     <h2>Report a Bee Swarm</h2>
-    <p class="subtitle">App Version 0.8 (New DB structure)</p>
+    <p class="subtitle">App Version 1.0 (New DB structure)</p>
     <div class="form-group">
         <label for="lat">Latitude:</label>
         <input type="number" id="lat" step="0.0001" value="40.75">
@@ -247,7 +247,7 @@ async def report_swarm_endpoint(report: SwarmReportRequest):
             swarm_id=swarm_id,
             lat=report.lat,
             lon=report.lon,
-            status="active",
+            swarm_status=1,
             assigned_catcher_id=0
         )
         db.add(new_swarm)
@@ -269,8 +269,10 @@ async def get_catcher_statuses():
         raise HTTPException(status_code=500, detail="Database connection unavailable.")
     db = SessionLocal()
     try:
-        return db.query(DBStatus).all()
+        return db.query(DBStatus).all() 
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
     finally:
         db.close()
+
+# Live Trigger Comment to kick-start DigitalOcean App Platform Build
