@@ -9,7 +9,7 @@ from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 from sqlalchemy.exc import OperationalError
 
 # Initialize the FastAPI app
-app = FastAPI(title="Bee Swarm Manager API v1.0")
+app = FastAPI(title="Bee Swarm Manager API v1.1")
 
 # Configure Database
 DB_URL = os.getenv(
@@ -124,9 +124,9 @@ html_content = """
             width: 350px;
             text-align: center;
         }
-        h2 { 
-            color: #d35400; 
-            margin-bottom: 5px; 
+        h2 {
+            color: #d35400;
+            margin-bottom: 5px;
         }
         p.subtitle {
             color: #7f8c8d;
@@ -158,7 +158,7 @@ html_content = """
         button {
             background-color: #e67e22;
             color: white;
-            padding: 12px 20px;
+            padding: 12px 20px; 
             border: none;
             border-radius: 5px;
             cursor: pointer;
@@ -185,7 +185,7 @@ html_content = """
 <div class="container">
     <div class="bee-icon">🐝</div>
     <h2>Report a Bee Swarm</h2>
-    <p class="subtitle">App Version 1.0 (New DB structure)</p>
+    <p class="subtitle">App Version 1.1 (Added beeadmin table)</p>
     <div class="form-group">
         <label for="lat">Latitude:</label>
         <input type="number" id="lat" step="0.0001" value="40.75">
