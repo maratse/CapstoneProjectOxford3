@@ -1,65 +1,56 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, BackgroundTasks
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 import uuid
 import requests
 import os
+import asyncio
 from sqlalchemy import create_engine, Column, Integer, String, Float, text, ForeignKey, Text
 from sqlalchemy.orm import declarative_base, sessionmaker, relationship
-from sqlalchemy.exc import OperationalError
 
 # Initialize the FastAPI app
-app = FastAPI(title="Bee Swarm Manager API v1.1")
+app = FastAPI(title="Bee Swarm Manager API v1.2")
 
-# Configure Database
+# Configure Database securely via environment variable
 DB_URL = os.getenv(
     "DATABASE_URL",
     "mysql+pymysql://doadmin:PLACEHOLDER_PASS@localhost:3306/beeswarmDB"
 )
-try:
-    engine = create_engine(DB_URL, connect_args={"connect_timeout": 5})
-    SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-except Exception as e:
-    print(f"Database connection error at initialization: {e}")
-    SessionLocal = None
-
+engine = create_engine(DB_URL, pool_pre_ping=True)
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
-# 1. Define parent/lookup tables FIRST so ForeignKey references resolve properly
+# Lookup table for Swarm Status
 class DBSwarmStatus(Base):
     __tablename__ = "swarm_status"
-
     id = Column(Integer, primary_key=True)
     description = Column(String(50))
 
+# Lookup table for Catcher Status
 class DBStatus(Base):
     __tablename__ = "catcher_status"
-
     status = Column(Integer, primary_key=True)
     description = Column(Text)
 
-# 2. Define dependent tables
+# Catcher model
 class DBCatcher(Base):
     __tablename__ = "catchers"
-
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String(100), index=True)
     email = Column(String(255), unique=True, index=True)
     lat = Column(Float)
     lon = Column(Float)
     status = Column(Integer, ForeignKey("catcher_status.status"), default=1)
-
     status_details = relationship("DBStatus")
 
+# Swarm model
 class DBSwarm(Base):
     __tablename__ = "swarms"
-
     swarm_id = Column(String(50), primary_key=True, index=True)
     lat = Column(Float)
     lon = Column(Float)
     swarm_status = Column(Integer, ForeignKey("swarm_status.id"), default=1)
     assigned_catcher_id = Column(Integer, ForeignKey("catchers.id"), default=0)
-
     status_details = relationship("DBSwarmStatus")
 
 class SwarmReportRequest(BaseModel):
@@ -73,16 +64,13 @@ class SwarmReportResponse(BaseModel):
 class StatusResponse(BaseModel):
     status: int
     description: str
-
     class Config:
         from_attributes = True
 
 def get_serpapi_weather(lat: float, lon: float) -> float:
-    """Fetch real weather using SerpApi. Falls back to simulated data if no API key."""
     api_key = os.getenv("SERPAPI_API_KEY")
     if not api_key:
         return 5.0 if lat > 50.0 else 20.0
-
     try:
         params = {
             "engine": "google",
@@ -90,175 +78,72 @@ def get_serpapi_weather(lat: float, lon: float) -> float:
             "api_key": api_key
         }
         response = requests.get("https://serpapi.com/search", params=params)
-        data = response.json()
-        temp = data.get("answer_box", {}).get("temperature")
-        if temp is not None:
-            return float(temp)
-        return 20.0
-    except Exception as e:
-        print(f"SerpApi Error: {e}")
+        temp = response.json().get("answer_box", {}).get("temperature")
+        return float(temp) if temp is not None else 20.0
+    except Exception:
         return 20.0
 
-html_content = """
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Bee Swarm Reporter</title>
-    <style>
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background-color: #f4f4f9;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            height: 100vh;
-            margin: 0;
-        }
-        .container {
-            background-color: #fff;
-            padding: 30px;
-            border-radius: 10px;
-            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
-            width: 350px;
-            text-align: center;
-        }
-        h2 {
-            color: #d35400;
-            margin-bottom: 5px;
-        }
-        p.subtitle {
-            color: #7f8c8d;
-            font-size: 14px;
-            margin-bottom: 20px;
-        }
-        .bee-icon {
-            font-size: 48px;
-            margin-bottom: 10px;
-            display: inline-block;
-        }
-        .form-group {
-            margin-bottom: 15px;
-            text-align: left;
-        }
-        label {
-            display: block;
-            margin-bottom: 5px;
-            font-weight: bold;
-            color: #333;
-        }
-        input[type="number"] {
-            width: 100%;
-            padding: 10px;
-            border: 1px solid #ccc;
-            border-radius: 5px;
-            box-sizing: border-box;
-        }
-        button {
-            background-color: #e67e22;
-            color: white;
-            padding: 12px 20px; 
-            border: none;
-            border-radius: 5px;
-            cursor: pointer;
-            font-size: 16px;
-            width: 100%;
-            transition: background-color 0.3s;
-            margin-top: 10px;
-        }
-        button:hover {
-            background-color: #d35400;
-        }
-        #result {
-            margin-top: 20px;
-            font-weight: bold;
-            color: #27ae60;
-            word-wrap: break-word;
-        }
-        .error {
-            color: #c0392b !important;
-        }
-    </style>
-</head>
-<body>
-<div class="container">
-    <div class="bee-icon">🐝</div>
-    <h2>Report a Bee Swarm</h2>
-    <p class="subtitle">App Version 1.1 (Added beeadmin table)</p>
-    <div class="form-group">
-        <label for="lat">Latitude:</label>
-        <input type="number" id="lat" step="0.0001" value="40.75">
-    </div>
-    <div class="form-group">
-        <label for="lon">Longitude:</label>
-        <input type="number" id="lon" step="0.0001" value="-73.98">
-    </div>
-    <button onclick="submitReport()">Submit Report</button>
-    <div id="result"></div>
-</div>
-<script>
-    async function submitReport() {
-        const lat = document.getElementById('lat').value;
-        const lon = document.getElementById('lon').value;
-        const resultDiv = document.getElementById('result');
-        if(!lat || !lon) {
-             resultDiv.innerHTML = 'Please enter coordinates.';
-             resultDiv.className = 'error';
-             return;
-        }
-        resultDiv.innerHTML = 'Submitting...';
-        try {
-            const res = await fetch('/api/swarms/report', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ lat: parseFloat(lat), lon: parseFloat(lon) })
-            });
-            const data = await res.json();
-            if(res.ok) {
-                resultDiv.innerHTML = `✅ ${data.message}`;
-                resultDiv.className = '';
-            } else {
-                resultDiv.innerHTML = `❌ ${data.detail || 'Error'}`;
-                resultDiv.className = 'error';
-            }
-        } catch(e) {
-            resultDiv.innerHTML = 'Network error.';
-            resultDiv.className = 'error';
-        }
-    }
-</script>
-</body>
-</html>
-"""
+async def auto_transition_swarm_task(swarm_id: str, delay_seconds: int = 180):
+    await asyncio.sleep(delay_seconds)
+    db = SessionLocal()
+    try:
+        swarm = db.query(DBSwarm).filter(DBSwarm.swarm_id == swarm_id).first()
+        if swarm and swarm.assigned_catcher_id == 0:
+            swarm.swarm_status = 3
+            db.commit()
+            print(f"[Background Task] Swarm {swarm_id} auto-transitioned to status 3 (adminreview).")
+    except Exception as e:
+        print(f"[Background Task Error] {e}")
+    finally:
+        db.close()
 
 @app.get("/", response_class=HTMLResponse)
 async def serve_web_form():
-    return html_content
+    return """<!DOCTYPE html>
+<html>
+<head><title>Bee Swarm Reporter</title></head>
+<body style=\"font-family:sans-serif; text-align:center; margin-top:50px;\">
+    <h2>\🐝 Report a Bee Swarm</h2>
+    <p>App Version 1.2 (Auto-Timeout Transition Status Active)</p>
+</body>
+</html>"""
 
 @app.post("/api/swarms/report", response_model=SwarmReportResponse)
-async def report_swarm_endpoint(report: SwarmReportRequest):
+async def report_swarm_endpoint(report: SwarmReportRequest, background_tasks: BackgroundTasks):
     temp = get_serpapi_weather(report.lat, report.lon)
     if temp <= 10.0:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Report rejected. Weather conditions unsuitable ({temp}C is <= 10C)."
-        )
+        raise HTTPException(status_code=400, detail=f"Report rejected. Weather conditions unsuitable ({temp}C is <= 10C).")
 
+    db = SessionLocal()
     swarm_id = f"SWARM-{str(uuid.uuid4())[:8]}"
+    try:
+        new_swarm = DBSwarm(
+            swarm_id=swarm_id,
+            lat=report.lat,
+            lon=report.lon,
+            swarm_status=1,
+            assigned_catcher_id=0
+        )
+        db.add(new_swarm)
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+    finally:
+        db.close()
+
+    background_tasks.add_task(auto_transition_swarm_task, swarm_id, 180)
+
     return SwarmReportResponse(
         swarm_id=swarm_id,
-        message=f"Swarm successfully reported! Local weather is suitable ({temp}C)."
+        message=f"Swarm successfully reported and scheduled for auto-review! Local weather is suitable ({temp}C)."
     )
 
 @app.get("/api/statuses", response_model=list[StatusResponse])
 async def get_catcher_statuses():
-    if not SessionLocal:
-        raise HTTPException(status_code=500, detail="Database connection is unavailable.")
     db = SessionLocal()
     try:
-        statuses = db.query(DBStatus).all()
-        return statuses
+        return db.query(DBStatus).all()
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
     finally:
