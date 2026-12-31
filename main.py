@@ -153,3 +153,8 @@ async def get_catcher_statuses():
 @app.get("/api/health")
 async def health_check():
     return {"status": "healthy", "message": "Bee Swarm Manager API is up and running!"}
+
+
+@app.get("/api/health")
+async def health_check():
+    return {"status": "healthy", "message": "Bee Swarm Manager API is up and running!"}
