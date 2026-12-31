@@ -97,16 +97,9 @@ async def auto_transition_swarm_task(swarm_id: str, delay_seconds: int = 180):
     finally:
         db.close()
 
-@app.get("/", response_class=HTMLResponse)
+@app.get("/", response_class=FileResponse)
 async def serve_web_form():
-    return """<!DOCTYPE html>
-<html>
-<head><title>Bee Swarm Reporter</title></head>
-<body style=\"font-family:sans-serif; text-align:center; margin-top:50px;\">
-    <h2>\🐝 Report a Bee Swarm</h2>
-    <p>App Version 1.2 (Auto-Timeout Transition Status Active)</p>
-</body>
-</html>"""
+    return FileResponse("swarm_reporter.html")
 
 @app.post("/api/swarms/report", response_model=SwarmReportResponse)
 async def report_swarm_endpoint(report: SwarmReportRequest, background_tasks: BackgroundTasks):
