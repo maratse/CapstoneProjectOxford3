@@ -9,7 +9,7 @@ from sqlalchemy import create_engine, Column, Integer, String, Float, text, Fore
 from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 
 # Initialize the FastAPI app
-app = FastAPI(title="Bee Swarm Manager API v1.2")
+app = FastAPI(title="Bee Swarm Manager API v1.3")
 
 # Configure Database securely via environment variable
 DB_URL = os.getenv(
